@@ -130,7 +130,7 @@ Internal `builder` graph with tools: `ask_user`, `draft_spec`, `validate_spec`, 
 - Data lifecycle: tenant deletion and export paths (slice 12).
 
 ## 14. Observability [P]
-structlog JSON logs; `/healthz` and `/readyz`; request-id middleware; metrics hooks for latency, token usage and error rates; tracing backend (Langfuse self-hosted or LangSmith) chosen in slice 11 with redaction and per-tenant opt-out.
+structlog JSON logs with secret redaction [I]; `/healthz` and `/readyz` [I]; pure ASGI request-id middleware [I]; metrics hooks for latency, token usage and error rates [P]; tracing backend (Langfuse self-hosted or LangSmith) chosen in slice 11 with redaction and per-tenant opt-out [P].
 
 ## 15. Testing strategy
 - Unit tests for pure logic; integration tests against real Postgres and Redis (compose or service containers).
@@ -140,7 +140,7 @@ structlog JSON logs; `/healthz` and `/readyz`; request-id middleware; metrics ho
 - Web: Playwright smoke tests from slice 10.
 
 ## 16. Deployment and operations [P]
-Docker images (multi-stage, non-root). CI: lint, typecheck, tests, build. Production: app on a VM or container service; **managed Postgres** with backups and a tested restore; Redis managed or hardened; secrets via environment/secret manager; migrations run as an explicit deploy step. Runbooks (slice 11): incident, leaked key, runaway cost, restore.
+Docker images (multi-stage, non-root) (`apps/api/Dockerfile` [I]). CI: lint, typecheck, tests, build, actionlint, gitleaks [I]. Production: app on a VM or container service; **managed Postgres** with backups and a tested restore; Redis managed or hardened; secrets via environment/secret manager; migrations run as an explicit deploy step [P]. Runbooks (slice 11): incident, leaked key, runaway cost, restore [P].
 
 ## 17. Deferred (do not build now)
 SSO/SCIM, graph DB, lakehouse/analytics, Kubernetes, code-execution tool, WhatsApp, multi-agent teams, managed LLM credits, MCP servers beyond a curated allowlist.

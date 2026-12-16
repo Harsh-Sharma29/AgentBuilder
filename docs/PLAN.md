@@ -5,7 +5,7 @@ Only the slice marked **IN PROGRESS** is active. The developer moves the marker 
 ## Status
 | # | Slice | Status | Tag |
 |---|---|---|---|
-| 1 | Foundation | IN PROGRESS | |
+| 1 | Foundation | IN PROGRESS (awaiting review) | slice-01 |
 | 2 | Agent Spec v1 | TODO | |
 | 3 | Database + tenancy | TODO | |
 | 4 | Key vault | TODO | |
@@ -45,11 +45,11 @@ Project name · auth provider (slice 10) · Celery vs Arq (slice 6) · embedding
 **Goal:** a clean, verifiable monorepo skeleton.
 **Scope:**
 - Layout from ARCHITECTURE section 3: `apps/api`, `apps/web`, `infra`, `docs`, CI, Makefile, pre-commit, `.env.example`, README.
-- API: app factory, pydantic-settings config, structlog JSON logging with request-id middleware, `GET /healthz`, `GET /readyz` (checks Postgres and Redis, 503 when either is down), consistent error model, async SQLAlchemy session setup, Alembic initialised (async) with an empty baseline migration.
-- Dev infra: `infra/docker-compose.dev.yml` with Postgres (pgvector image, current stable major) and Redis; healthchecks, named volumes, ports bound to 127.0.0.1.
+- API: app factory, pydantic-settings config (`ENV` enum `development|test|production`, fail-closed production CORS allowlist), structlog JSON logging with secret redaction and pure ASGI request-id middleware, `GET /healthz`, `GET /readyz` (concurrent Postgres and Redis checks with 2s timeout, 503 when either is down), consistent error model, async SQLAlchemy session setup (`pool_pre_ping`, timeouts, `application_name`, `expire_on_commit=False`), Alembic initialised (async) with an empty baseline migration.
+- Dev infra: `infra/docker-compose.dev.yml` (project `uap`) with `pgvector/pgvector:pg17` (matching production stability target per ADR-0001) and `redis:8-alpine`; healthchecks, named volumes, env-file credentials, non-default ports (`55432`, `56379`) bound to `127.0.0.1`.
 - Web: minimal Next.js page that shows API `/healthz` status. ESLint + strict TypeScript. No UI libraries.
-- Quality gates: Makefile targets `setup dev lint typecheck test check`; at least 4 meaningful tests (healthz, readyz OK, readyz 503 when a dependency is down, request-id propagation).
-- CI: backend job (uv sync, ruff, mypy, pytest with Postgres and Redis service containers) and web job (npm ci, lint, typecheck, build). No secrets required.
+- Quality gates: cross-platform Makefile targets `setup dev lint typecheck test check` (with Python helpers in `scripts/`); `pytest` `unit` and `integration` markers; tests for healthz, readyz OK/503/timeout/concurrency, pure ASGI request-id + streaming propagation, log redaction, CORS, and production config checks.
+- CI: hardened workflow (`permissions: contents: read`, concurrency, `timeout-minutes`, SHA-pinned actions), `actionlint` + `gitleaks` secret scan job, backend job (uv sync, ruff, mypy, alembic up/down/up, pytest with `pgvector/pgvector:pg17` and `redis:8-alpine` service containers), and web job (npm ci, lint, typecheck, build). No secrets required.
 - Docs: README quickstart; `docs/decisions/ADR-0001-stack.md`.
 **Out of scope:** auth, business tables, LangGraph code, LLM calls, Telegram, Celery, any UI beyond the status page.
 **Acceptance:**
@@ -61,6 +61,10 @@ Project name · auth provider (slice 10) · Celery vs Arq (slice 6) · embedding
 6. Web builds and displays API status.
 7. CI YAML is valid (use actionlint if available).
 8. No secrets committed; `.env` ignored.
+9. `docker build` of `apps/api` succeeds and runs as non-root (`id -u` != 0).
+10. Log redaction test strips fake secrets under `authorization`, `api_key`, `token`, `password`.
+11. CORS and production-config validation tests pass.
+12. Backend checks verified inside a Linux container (`NOT VERIFIED` if infeasible).
 
 ## Slice 2 — Agent Spec v1
 **Goal:** the single validated contract for every agent.
