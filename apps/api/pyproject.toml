@@ -54,8 +54,12 @@ select = [
     "BLE",
 ]
 
+[tool.ruff.lint.isort]
+known-first-party = ["uap_api"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101"]
+"apps/api/tests/**/*.py" = ["S101"]
 
 [tool.mypy]
 python_version = "3.13"
