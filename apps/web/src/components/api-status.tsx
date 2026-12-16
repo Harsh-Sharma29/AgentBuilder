@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 interface HealthPayload {
   status: string;
@@ -34,66 +34,85 @@ function isHealthPayload(value: unknown): value is HealthPayload {
   );
 }
 
+async function fetchHealthState(
+  apiBaseUrl: string,
+  signal: AbortSignal,
+): Promise<ProbeState> {
+  try {
+    const response = await fetch(`${apiBaseUrl}/healthz`, {
+      method: "GET",
+      cache: "no-store",
+      signal,
+    });
+
+    if (!response.ok) {
+      return {
+        kind: "error",
+        httpStatus: response.status,
+        message: `API returned HTTP ${response.status}`,
+      };
+    }
+
+    const data: unknown = await response.json();
+    if (!isHealthPayload(data)) {
+      return {
+        kind: "error",
+        httpStatus: response.status,
+        message: "Unexpected /healthz response shape",
+      };
+    }
+
+    return {
+      kind: "ok",
+      httpStatus: response.status,
+      requestId: response.headers.get("x-request-id"),
+      payload: data,
+    };
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Unable to reach API /healthz endpoint";
+    return {
+      kind: "error",
+      httpStatus: null,
+      message,
+    };
+  }
+}
+
 interface ApiStatusProps {
   apiBaseUrl: string;
 }
 
 export function ApiStatus({ apiBaseUrl }: ApiStatusProps) {
   const [state, setState] = useState<ProbeState>({ kind: "loading" });
+  const [refreshCount, setRefreshCount] = useState(0);
 
-  const checkHealth = useCallback(async () => {
-    setState({ kind: "loading" });
+  useEffect(() => {
+    let active = true;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 3000);
 
-    try {
-      const response = await fetch(`${apiBaseUrl}/healthz`, {
-        method: "GET",
-        cache: "no-store",
-        signal: controller.signal,
+    void fetchHealthState(apiBaseUrl, controller.signal)
+      .then((nextState) => {
+        if (active) {
+          setState(nextState);
+        }
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
       });
 
-      if (!response.ok) {
-        setState({
-          kind: "error",
-          httpStatus: response.status,
-          message: `API returned HTTP ${response.status}`,
-        });
-        return;
-      }
-
-      const data: unknown = await response.json();
-      if (!isHealthPayload(data)) {
-        setState({
-          kind: "error",
-          httpStatus: response.status,
-          message: "Unexpected /healthz response shape",
-        });
-        return;
-      }
-
-      setState({
-        kind: "ok",
-        httpStatus: response.status,
-        requestId: response.headers.get("x-request-id"),
-        payload: data,
-      });
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Unable to reach API /healthz endpoint";
-      setState({
-        kind: "error",
-        httpStatus: null,
-        message,
-      });
-    } finally {
+    return () => {
+      active = false;
       window.clearTimeout(timer);
-    }
-  }, [apiBaseUrl]);
+      controller.abort();
+    };
+  }, [apiBaseUrl, refreshCount]);
 
-  useEffect(() => {
-    void checkHealth();
-  }, [checkHealth]);
+  function handleRefresh(): void {
+    setState({ kind: "loading" });
+    setRefreshCount((prev) => prev + 1);
+  }
 
   const badgeClass =
     state.kind === "ok"
@@ -157,7 +176,7 @@ export function ApiStatus({ apiBaseUrl }: ApiStatusProps) {
         <button
           type="button"
           className="button"
-          onClick={() => void checkHealth()}
+          onClick={handleRefresh}
           disabled={state.kind === "loading"}
         >
           {state.kind === "loading" ? "Checking..." : "Refresh status"}
